@@ -10,6 +10,19 @@
 name and subtitle 30 characters, promotional text 170, keywords 100 (comma-separated, no spaces
 needed), description 4000.
 
+## A release after 1.0
+
+All API, in order (the web-UI steps below were one-time and carry over):
+
+1. Bump `MARKETING_VERSION` in both projects and `versionString` in `listing.json`, and write each
+   locale's `whatsNew`.
+2. `scripts/testflight.sh` (through `~/.claude/scripts/xc-lock.sh` on a shared Mac) uploads both
+   platforms with one build number; test it from TestFlight.
+3. `uv run scripts/asc.py new-version` opens the version on both platforms (manual release).
+4. `uv run scripts/asc.py listing --apply` and `uv run scripts/asc.py screenshots --apply`.
+5. `uv run scripts/asc.py submit BUILD --apply` attaches the build and submits both platforms.
+6. After approval the owner releases; then tag the shipped commit and publish a GitHub Release.
+
 ## App Review
 
 Review uses Jellyfin's public demo server (`https://demo.jellyfin.org/stable`, user `demo`, empty
@@ -31,5 +44,6 @@ goes away, update the notes before submitting.
    own server holds.
 5. **App Review contact:** name, phone and email.
 6. **Copyright** on each platform's version, e.g. `2026 <owner's name>`.
-7. **Build:** pick the build on each platform (tvOS and iOS share the build number).
+7. **Build:** pick the build on each platform (tvOS and iOS share the build number); from 1.1 on,
+   `asc.py submit BUILD --apply` does this.
 8. **Screenshots:** made by `scripts/screenshots.sh`, uploaded by `uv run scripts/asc.py screenshots [DIR] --apply` (replaces the sets of each editable version that DIR has PNGs for; done for 1.0.0 on 2026-11-25).

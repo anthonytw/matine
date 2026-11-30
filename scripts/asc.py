@@ -11,6 +11,8 @@
     uv run scripts/asc.py add-ios         add the iOS platform (an iOS appStoreVersion) to the app record
     uv run scripts/asc.py new-version     start the next version on both platforms (listing.json's versionString,
                                           which must match MARKETING_VERSION); Apple copies the last version's text
+    uv run scripts/asc.py submit BUILD [--apply]   attach BUILD to each platform's open version and submit both for review
+                                          (without --apply, only checks the build and says what it would do)
     uv run scripts/asc.py listing [--apply]   compare (or write) the store listing with docs/appstore/listing.json:
                                           name, subtitle, description, keywords, What's New, URLs, the Apple TV privacy text (tv-privacy-policy/), categories, version, copyright, review notes
     uv run scripts/asc.py screenshots [DIR] [--apply]   list (or replace) the store screenshots from DIR
@@ -309,6 +311,38 @@ def new_version(asc):
                      + "; ".join(f"{e.get('code', '')}: {e.get('detail', e.get('title', ''))}" for e in errs)[:500])
         print(f"+ {platform}: version {version} (manual release)")
 
+def submit(asc):
+    """Attach BUILD to the open version on each platform (MARKETING_VERSION) and submit it for App Review.
+    Without --apply, only checks that each platform has exactly that build, processed."""
+    apply = "--apply" in sys.argv
+    args = [x for x in sys.argv[2:] if not x.startswith("--")]
+    if not args: sys.exit("usage: asc.py submit BUILD [--apply]")
+    build, version = args[0], project_version()
+    a = asc.app()
+    if not a: sys.exit("no app record yet")
+    found = False
+    for v in asc.versions(a["id"]):
+        at = v["attributes"]
+        if at["platform"] not in PLATFORMS or at["versionString"] != version or at["appStoreState"] != "PREPARE_FOR_SUBMISSION":
+            continue
+        found, p = True, at["platform"]
+        builds = asc.get("/v1/builds", **{"filter[app]": a["id"], "filter[version]": build,
+                         "filter[preReleaseVersion.version]": version, "filter[preReleaseVersion.platform]": p})["data"]
+        if len(builds) != 1: sys.exit(f"{p}: expected one build {build} of {version}, found {len(builds)}")
+        b = builds[0]["attributes"]
+        if b["processingState"] != "VALID": sys.exit(f"{p}: build {build} is {b['processingState']}, not VALID yet")
+        print(f"{p}: {version} ({build}) ready" + ("" if apply else "; run with --apply to attach and submit"))
+        if not apply: continue
+        asc.patch(f"/v1/appStoreVersions/{v['id']}/relationships/build", {"data": {"type": "builds", "id": builds[0]["id"]}})
+        sub = asc.post("/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": p},
+                       "relationships": {"app": {"data": {"type": "apps", "id": a["id"]}}}}})["data"]
+        asc.post("/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+            "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sub["id"]}},
+            "appStoreVersion": {"data": {"type": "appStoreVersions", "id": v["id"]}}}}})
+        asc.patch(f"/v1/reviewSubmissions/{sub['id']}", {"data": {"type": "reviewSubmissions", "id": sub["id"], "attributes": {"submitted": True}}})
+        print(f"{p}: submitted for review")
+    if not found: sys.exit(f"no open {version} version; `asc.py new-version` starts one")
+
 # Screenshot sets: which display type each folder fills; the first type Apple accepts wins. The 6.9" iPhone
 # shots (1320 x 2868) go in APP_IPHONE_67: the API refused APP_IPHONE_69 (409, 2026-11-25).
 SHOT_SETS = {"TV_OS": [("tv", ["APP_APPLE_TV"])],
@@ -396,4 +430,4 @@ def screenshots(asc):
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     asc = ASC()
-    {"status": status, "bundle-id": bundle_id, "group": group, "builds": builds, "profile": profile, "add-ios": add_ios, "new-version": new_version, "listing": listing, "screenshots": screenshots}.get(cmd, lambda _: sys.exit(__doc__))(asc)
+    {"status": status, "bundle-id": bundle_id, "group": group, "builds": builds, "profile": profile, "add-ios": add_ios, "new-version": new_version, "submit": submit, "listing": listing, "screenshots": screenshots}.get(cmd, lambda _: sys.exit(__doc__))(asc)
