@@ -157,6 +157,12 @@ private func movie(_ id: String, _ name: String, overview: String? = nil, kind: 
         #expect(words == ["perro valiente", "lunas verdes"])
     }
 
+    @Test func wordsFromTheCloudAreBounded() {
+        let huge = String(repeating: "x", count: 5000)
+        let store = KeywordStore(entries: ["a": .init(words: ["ok", "", huge, "bien"], sourceHash: "h", made: 1)])
+        #expect(store.keywords(for: "a")?.words == ["ok", "bien"])
+    }
+
     @Test func mergePrefersTheMatchingHashThenNewerAndKeepsTiesAndClamps() {
         let long = (0..<30).map { "w\($0)" }
         var a = KeywordStore(entries: ["x": .init(words: ["fits"], sourceHash: "now", made: 1), "t": .init(words: ["mine"], sourceHash: "h", made: 5)])

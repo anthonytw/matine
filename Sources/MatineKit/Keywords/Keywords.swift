@@ -193,9 +193,13 @@ public struct KeywordStore: Codable, Sendable, Equatable {
         try c.encode(entries, forKey: .entries)
     }
 
+    /// The longest a kept word may be. Words come from the cloud, including a
+    /// zone another Apple ID shares, so one is bounded, not trusted.
+    public static let maxWordLength = 48
+
     static func clamped(_ keywords: ItemKeywords) -> ItemKeywords {
         var keywords = keywords
-        keywords.words = Array(keywords.words.prefix(maxWords))
+        keywords.words = Array(keywords.words.filter { !$0.isEmpty && $0.count <= maxWordLength }.prefix(maxWords))
         return keywords
     }
 

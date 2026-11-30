@@ -25,7 +25,15 @@ final class NearbyCenter {
     var offer: NearbyOffer? { roster.offer() }
 
     func hear(_ joins: [NearbyJoin]) {
-        roster.update(seen: joins)
+        // Only what changes is stored: a stream of repeats (or a flood the
+        // roster ignores) must not re-render the views or restart the sheet.
+        var next = roster
+        guard next.update(seen: joins) else { return recheck() }
+        roster = next
+        recheck()
+    }
+
+    private func recheck() {
         guard presented, !busy else { return }
         // A phone that stopped asking (cancelled, lapsed) takes its sheet
         // with it; that is not a decline.

@@ -92,7 +92,7 @@ public enum NearbyOutcome: Sendable, Equatable {
 /// the network can announce anything, so nothing here approves anything by
 /// itself: it only decides what the sheet offers. Pure, so tests drive it
 /// with a clock.
-public struct NearbyRoster: Sendable {
+public struct NearbyRoster: Sendable, Equatable {
     /// New codes accepted within `window`; the rest are ignored.
     public let maxArrivals: Int
     public let window: TimeInterval
@@ -104,10 +104,14 @@ public struct NearbyRoster: Sendable {
     public let pause: TimeInterval
     /// An announcement this soon after an answer is flagged like a crowd.
     public let recentSpan: TimeInterval
+    /// An announcement stays on offer no longer than this, however long it
+    /// stays on the air (a Quick Connect code lapses on the server anyway).
+    public let maxAge: TimeInterval
 
     private var shown: [NearbyJoin] = []
     private var finished: [String] = []
     private var arrivals: [Date] = []
+    private var arrivedAt: [String: Date] = [:]
     private var declines: [Date] = []
     private var pausedUntil: Date?
     private var lastAnswer: Date?
@@ -115,8 +119,9 @@ public struct NearbyRoster: Sendable {
     public init(
         maxArrivals: Int = 5, window: TimeInterval = 60, maxShown: Int = 5,
         declineLimit: Int = 3, declineWindow: TimeInterval = 10 * 60, pause: TimeInterval = 30 * 60,
-        recentSpan: TimeInterval = 30
+        recentSpan: TimeInterval = 30, maxAge: TimeInterval = 5 * 60
     ) {
+        self.maxAge = maxAge
         self.maxArrivals = maxArrivals
         self.window = window
         self.maxShown = maxShown
@@ -136,24 +141,51 @@ public struct NearbyRoster: Sendable {
 
     /// What to ask about now; nil when nothing is live or offers are paused.
     public func offer(now: Date = Date()) -> NearbyOffer? {
-        guard !shown.isEmpty, !isPaused(now: now) else { return nil }
+        guard !isPaused(now: now) else { return nil }
+        let fresh = shown.filter { isFresh($0, now: now) }
+        guard !fresh.isEmpty else { return nil }
         let recent = lastAnswer.map { now >= $0 && now.timeIntervalSince($0) < recentSpan } ?? false
-        return NearbyOffer(joins: shown, isCrowded: shown.count > 1 || recent)
+        return NearbyOffer(joins: fresh, isCrowded: fresh.count > 1 || recent)
+    }
+
+    private func isFresh(_ join: NearbyJoin, now: Date) -> Bool {
+        guard let at = arrivedAt[join.code] else { return false }
+        return now >= at && now.timeIntervalSince(at) < maxAge
     }
 
     /// What is on the air now: new ones join (if the rate allows), vanished
-    /// ones leave. Answered codes never come back.
-    public mutating func update(seen: [NearbyJoin], now: Date = Date()) {
+    /// or overlong ones leave. Answered codes never come back. A browse result
+    /// has no order and may repeat a code (one announcement per sender, any
+    /// number of senders), so the list is deduplicated by code, and several
+    /// new ones in one result join in code order: the order the sheet shows
+    /// does not depend on how the network happened to list them. Returns
+    /// whether what is live changed, so a caller can leave its views alone
+    /// when only noise arrived.
+    @discardableResult
+    public mutating func update(seen: [NearbyJoin], now: Date = Date()) -> Bool {
+        let before = shown
         let onAir = Set(seen.map(\.code))
-        shown.removeAll { !onAir.contains($0.code) }
+        // Overlong ones are done with, not just hidden: they must not come back
+        // while the same announcement is still on the air.
+        for join in shown where onAir.contains(join.code) && !isFresh(join, now: now) { finished.append(join.code) }
+        if finished.count > 100 { finished.removeFirst(finished.count - 100) }
+        let kept = shown.filter { onAir.contains($0.code) && isFresh($0, now: now) }
+        shown = kept
+        arrivedAt = arrivedAt.filter { code, _ in kept.contains { $0.code == code } }
         let window = window
         arrivals.removeAll { now.timeIntervalSince($0) >= window || now < $0 }
-        for join in seen.prefix(NearbyJoin.resultCap)
-        where !shown.contains(where: { $0.code == join.code }) && !finished.contains(join.code) {
-            guard shown.count < maxShown, arrivals.count < maxArrivals else { continue }
+        var considered = Set<String>()
+        let newcomers = seen.prefix(NearbyJoin.resultCap)
+            .filter { considered.insert($0.code).inserted }
+            .filter { join in !shown.contains { $0.code == join.code } && !finished.contains(join.code) }
+            .sorted { $0.code < $1.code }
+        for join in newcomers {
+            guard shown.count < maxShown, arrivals.count < maxArrivals else { break }
             shown.append(join)
+            arrivedAt[join.code] = now
             arrivals.append(now)
         }
+        return shown != before
     }
 
     /// "Ahora no" to everything on offer at once (Menu on the list, or a Play
@@ -163,7 +195,7 @@ public struct NearbyRoster: Sendable {
         for join in shown.dropFirst() {
             finished.append(join.code)
         }
-        shown.removeAll(where: { _ in true })
+        shown.removeAll()
         finish(first, .declined, now: now)
     }
 
