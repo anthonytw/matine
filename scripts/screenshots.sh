@@ -8,6 +8,10 @@
 #   scripts/screenshots.sh all      # all three (the default), then the website set
 #   MATINE_SHOTS_LANG=es-ES|en-US   # one language (default: both)
 #
+# Jellyfin keeps one metadata language per library, so each language's run first switches the demo server to it
+# (demo-server.sh language: titles, synopses, genres, library names, posters) and the script leaves the server on
+# English when it ends, however it ends.
+#
 # Output: build/screenshots/<lang>/<set>/NN-name.png and build/screenshots/web/<name>.webp (en-US).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -25,7 +29,10 @@ ids = json.load(open(sys.argv[1]))
 if sys.argv[2] not in ids: sys.exit(f"error: {sys.argv[1]} has no {sys.argv[2]}; rerun scripts/demo-server/demo-server.sh provision")
 print(ids[sys.argv[2]])' "$IDS" "$1"
 }
-SEARCH=${MATINE_SHOTS_SEARCH:-animation}
+# Search terms per language (the Spanish genre is Animación; the search ignores accents). Override: MATINE_SHOTS_SEARCH.
+search_term() { if [[ ${1%%-*} == es ]]; then echo "${MATINE_SHOTS_SEARCH:-animacion}"; else echo "${MATINE_SHOTS_SEARCH:-animation}"; fi; }
+phone_search_term() { if [[ ${1%%-*} == es ]]; then echo "${MATINE_SHOTS_PHONE_SEARCH:-luna}"; else echo "${MATINE_SHOTS_PHONE_SEARCH:-moon}"; fi; }
+switch_server() { scripts/demo-server/demo-server.sh language "${1%%-*}" >/dev/null; }   # LANG: en-US|es-ES
 BUNDLE_ID=io.github.anthonytw.matine
 out=build/screenshots
 mkdir -p "$out"
@@ -40,7 +47,6 @@ SERIES=$(id_of caminandes)         # Apple TV series page: Caminandes (CC BY)
 PHONE_DETAIL=$(id_of spring)       # iPhone film page: Spring (CC BY 4.0)
 PHONE_SERIES=$(id_of apollo)       # iPhone series page: Apollo: The NASA Films (public domain)
 PAD_DETAIL=$(id_of trip)           # iPad film page: A Trip to the Moon (1902, public domain)
-PHONE_SEARCH=${MATINE_SHOTS_PHONE_SEARCH:-moon}
 
 # Every title on the demo server is CC BY or US public domain (scripts/demo-server/CREDITS.md); the allowlist
 # (-MatineDevOnlyItems, debug builds only) is all of them, so nothing else can ever appear.
@@ -95,6 +101,7 @@ for ds in json.load(sys.stdin)["devices"].values():
 }
 cleanup() {
     local id
+    switch_server en-US || echo "warning: could not switch the demo server back to English" >&2
     for id in ${booted_by_us[@]+"${booted_by_us[@]}"}; do
         xcrun simctl status_bar "$id" clear 2>/dev/null || true
         xcrun simctl shutdown "$id" 2>/dev/null || true
@@ -123,6 +130,7 @@ mobile() {   # SET(iphone|ipad) SIMNAME SIZES
     xcrun simctl uninstall "$sim" "$BUNDLE_ID" 2>/dev/null || true   # no profile from an earlier run
     xcrun simctl install "$sim" .build/mobile/Build/Products/Debug-iphonesimulator/MatineMobile.app
     for lang in $langs; do
+        switch_server "$lang"
         set_sim_language "$sim" "$lang"
         if [[ $set == iphone ]]; then
             xcrun simctl status_bar "$sim" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
@@ -144,7 +152,7 @@ mobile() {   # SET(iphone|ipad) SIMNAME SIZES
         shoot 01-home home
         if [[ $set == iphone ]]; then shoot 02-detail "item:$PHONE_DETAIL"; else shoot 02-detail "item:$PAD_DETAIL"; fi
         if [[ $set == iphone ]]; then
-            shoot 03-search search -MatineDevSearch "$PHONE_SEARCH"
+            shoot 03-search search -MatineDevSearch "$(phone_search_term "$lang")"
             shoot 04-series "item:$PHONE_SERIES"
         fi
         if [[ $set == ipad ]]; then
@@ -177,6 +185,7 @@ tv() {
     echo "== tv: $sim"
     boot "$sim"
     for lang in $langs; do
+        switch_server "$lang"
         # No profile from an earlier run or language (the picker shot adds made-up ones, which also
         # make Home show the "kid profiles without a PIN" notice).
         xcrun simctl uninstall "$sim" "$BUNDLE_ID" 2>/dev/null || true
@@ -186,7 +195,7 @@ tv() {
         local status=0
         TEST_RUNNER_MATINE_DEV_SERVER=$SERVER TEST_RUNNER_MATINE_DEV_USER=demo TEST_RUNNER_MATINE_DEV_PASSWORD= \
         TEST_RUNNER_MATINE_SHOTS="$dir" TEST_RUNNER_MATINE_SHOTS_LANG=$lang TEST_RUNNER_MATINE_SHOTS_ITEMS="$ONLY_ITEMS" \
-        TEST_RUNNER_MATINE_SHOTS_DETAIL=$DETAIL TEST_RUNNER_MATINE_SHOTS_SERIES=$SERIES TEST_RUNNER_MATINE_SHOTS_SEARCH=$SEARCH \
+        TEST_RUNNER_MATINE_SHOTS_DETAIL=$DETAIL TEST_RUNNER_MATINE_SHOTS_SERIES=$SERIES TEST_RUNNER_MATINE_SHOTS_SEARCH=$(search_term "$lang") \
             xcodebuild -project Apps/Matine/Matine.xcodeproj -scheme Matine -configuration Debug \
                 -destination "id=$sim" -derivedDataPath .build/app -quiet -resultBundlePath "$out/tv-$lang.xcresult" \
                 test -only-testing:MatineUITests/MatineUITests/testStoreShots || status=$?

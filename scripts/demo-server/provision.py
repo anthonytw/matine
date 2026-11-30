@@ -3,13 +3,19 @@
 libraries (NFO + local images only, every remote fetcher off, nothing saved into the media folder), the `demo`
 user (empty password, downloads + remote control allowed) and its watch state. Writes build/ids.json.
 
-  provision.py [--server https://localhost:8920] [--cacert build/caddy-root.crt]
+  provision.py [--server https://localhost:8920] [--cacert build/caddy-root.crt] [--language en|es]
+
+Jellyfin keeps one metadata language per library, so --language lays that language's NFOs over build/media,
+renames the libraries, sets their metadata language, refreshes every item in place and waits until the server shows the
+new titles and synopses (item ids never change). The default, en, is the state a finished run leaves.
 """
 import argparse, json, secrets, ssl, sys, time, urllib.request, urllib.error, urllib.parse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from catalog import MOVIES, SHOWS
+from catalog_es import LIBRARIES, SEASON, localize
+from langset import apply_language
 
 HERE = Path(__file__).resolve().parent
 BUILD = HERE / "build"
@@ -18,7 +24,10 @@ TICKS = 10_000_000
 ap = argparse.ArgumentParser()
 ap.add_argument("--server", default="https://localhost:8920")
 ap.add_argument("--cacert", default=str(BUILD / "caddy-root.crt"))
+ap.add_argument("--language", choices=["en", "es"], default="en")
 args = ap.parse_args()
+LANG = args.language
+apply_language(LANG)   # the NFOs in build/media; the refresh below makes the server read them
 CTX = ssl.create_default_context(cafile=args.cacert)
 token = ""
 
@@ -65,14 +74,15 @@ auth = call("POST", "/Users/AuthenticateByName", {"Username": "admin", "Pw": adm
 token, admin_id = auth["AccessToken"], auth["User"]["Id"]
 
 
-def library_options(types: list[str]) -> dict:
+def library_options(types: list[str]) -> dict:   # metadata language: LANG
     return {
         "Enabled": True, "EnableArchiveMediaFiles": False, "EnablePhotos": False, "EnableRealtimeMonitor": False,
         "EnableLUFSScan": False, "ExtractTrickplayImagesDuringLibraryScan": False, "EnableTrickplayImageExtraction": False,
         "ExtractChapterImagesDuringLibraryScan": False, "EnableChapterImageExtraction": False,
         "SaveLocalMetadata": False, "SaveSubtitlesWithMedia": False, "SaveLyricsWithMedia": False,
         "EnableInternetProviders": False, "ImportMissingEpisodes": False, "AutomaticRefreshIntervalDays": 0,
-        "PreferredMetadataLanguage": "en", "MetadataCountryCode": "US", "SeasonZeroDisplayName": "Specials",
+        "PreferredMetadataLanguage": LANG, "MetadataCountryCode": "ES" if LANG == "es" else "US",
+        "SeasonZeroDisplayName": "Especiales" if LANG == "es" else "Specials",
         "MetadataSavers": [], "DisabledLocalMetadataReaders": [], "LocalMetadataReaderOrder": ["Nfo"],
         "DisabledSubtitleFetchers": [], "SubtitleFetcherOrder": [], "SkipSubtitlesIfEmbeddedSubtitlesPresent": False,
         "SkipSubtitlesIfAudioTrackMatches": False, "RequirePerfectSubtitleMatch": False, "AllowEmbeddedSubtitles": "AllowAll",
@@ -82,11 +92,28 @@ def library_options(types: list[str]) -> dict:
 
 
 folders = {f["Name"]: f for f in call("GET", "/Library/VirtualFolders")}
-for name, ctype, path, types in [("Movies", "movies", "/media/movies", ["Movie"]),
-                                 ("Shows", "tvshows", "/media/shows", ["Series", "Season", "Episode"])]:
+for i, (ctype, path, types) in enumerate([("movies", "/media/movies", ["Movie"]),
+                                          ("tvshows", "/media/shows", ["Series", "Season", "Episode"])]):
+    name = LIBRARIES[LANG][i]
+    old = next((f for n in LIBRARIES.values() if (f := folders.get(n[i]))), None)   # under either language's name
+    if old and not old.get("ItemId"):   # renamed by an earlier run that stopped before the scan
+        call("POST", "/Library/Refresh")
+        time.sleep(10)
+        old = next(f for f in call("GET", "/Library/VirtualFolders") if f["Name"] == old["Name"])
     opts = library_options(types)
-    if name in folders:
-        call("POST", "/Library/VirtualFolders/LibraryOptions", {"Id": folders[name]["ItemId"], "LibraryOptions": opts})
+    if old and old["Name"] != name:
+        call("POST", "/Library/VirtualFolders/Name", query={"name": old["Name"], "newName": name, "refreshLibrary": "false"})
+        print("library renamed", old["Name"], "->", name)
+        call("POST", "/Library/Refresh")   # the renamed folder gets its ItemId back with the next scan
+        for _ in range(60):
+            old = next(f for f in call("GET", "/Library/VirtualFolders") if f["Name"] == name)
+            if old.get("ItemId"):
+                break
+            time.sleep(2)
+        else:
+            sys.exit(f"library {name} has no ItemId after the rename")
+    if old:
+        call("POST", "/Library/VirtualFolders/LibraryOptions", {"Id": old["ItemId"], "LibraryOptions": opts})
     else:
         opts["PathInfos"] = [{"Path": path}]
         call("POST", "/Library/VirtualFolders", {"LibraryOptions": opts},
@@ -106,7 +133,12 @@ for _ in range(120):
     time.sleep(3)
 else:
     sys.exit(f"library scan incomplete: {len(items)}/{want} items")
+# Items by title in either language (a first run finds English names, a switch finds the other language's).
 by_name = {(i["Type"], i["Name"]): i for i in items}
+
+
+def find(kind: str, entry: dict) -> dict:
+    return by_name.get((kind, entry["title"])) or by_name.get((kind, localize(entry, "es")["title"])) or sys.exit(f"no {kind} {entry['title']}")
 
 # The demo user: empty password, non-admin, downloads + remote control allowed.
 users = {u["Name"]: u for u in call("GET", "/Users")}
@@ -138,31 +170,47 @@ def set_state(item: dict, *, position: float = 0, played: bool = False, favorite
 
 ids = {}
 for m in MOVIES:
-    item = by_name[("Movie", m["title"])]
+    item = find("Movie", m)
     ids[m["slug"]] = item["Id"]
     if m.get("resume") or m.get("watched") or m.get("favorite"):
         set_state(item, position=m.get("resume", 0), played=bool(m.get("watched")), favorite=bool(m.get("favorite")),
                   ago_days=2 if m.get("resume") else 4)
 for s in SHOWS:
-    series = by_name[("Series", s["title"])]
+    series = find("Series", s)
     ids[s["slug"]] = series["Id"]
     if s.get("favorite"):
         set_state(series, favorite=True, played=False)
     for e in s["episodes"]:
-        item = by_name[("Episode", e["title"])]
+        item = find("Episode", e)
         ids[e["slug"]] = item["Id"]
         if e.get("resume") or e.get("watched"):
             set_state(item, position=e.get("resume", 0), played=bool(e.get("watched")), ago_days=1 if e.get("resume") else 2)
 
-# Re-read every NFO and image in place (the item ids do not change): used after a catalog or NFO edit.
-for item in by_name.values():
+# Re-read every NFO and image in place (the item ids do not change): after a language switch or a catalog/NFO edit.
+seasons = call("GET", "/Items", query={"userId": admin_id, "Recursive": "true", "IncludeItemTypes": "Season"})["Items"]
+for item in [*by_name.values(), *seasons]:
     full = call("GET", f"/Items/{item['Id']}", query={"userId": admin_id})
     if full.get("LockData") or full.get("LockedFields"):   # earlier NFOs said lockdata: unlock so the refresh may overwrite
         full["LockData"], full["LockedFields"] = False, []
         call("POST", f"/Items/{item['Id']}", full)
     call("POST", f"/Items/{item['Id']}/Refresh", query={"metadataRefreshMode": "FullRefresh", "imageRefreshMode": "FullRefresh",
                                                           "replaceAllMetadata": "true", "replaceAllImages": "true"})
-time.sleep(20)
+
+# Wait for the refresh to finish: every item shows its title and synopsis in LANG (and every season its name).
+want_items = {(kind, localize(e, LANG)["title"]): localize(e, LANG)["plot"] for kind, es in
+              [("Movie", MOVIES), ("Series", SHOWS), ("Episode", [e for s in SHOWS for e in s["episodes"]])] for e in es}
+for _ in range(120):
+    got = call("GET", "/Items", query={"userId": admin_id, "Recursive": "true", "IncludeItemTypes": "Movie,Series,Episode,Season",
+                                       "Fields": "Overview"})["Items"]
+    have = {(i["Type"], i["Name"]): i.get("Overview", "") for i in got}
+    if all(have.get(k) == v for k, v in want_items.items()) and \
+            all(i["Name"] == SEASON[LANG] for i in got if i["Type"] == "Season"):
+        break
+    time.sleep(3)
+else:
+    sys.exit(f"refresh to {LANG} incomplete")
+(BUILD / "language").write_text(LANG + "\n")   # what demo-server.sh language checks
+print("language", LANG)
 
 ids_file = BUILD / "ids.json"
 old_ids = json.loads(ids_file.read_text()) if ids_file.exists() else {}
