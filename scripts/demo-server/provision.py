@@ -5,7 +5,7 @@ user (empty password, downloads + remote control allowed) and its watch state. W
 
   provision.py [--server https://localhost:8920] [--cacert build/caddy-root.crt] [--language en|es]
 
-Jellyfin keeps one metadata language per library, so --language lays that language's NFOs and posters over build/media,
+Jellyfin keeps one metadata language per library, so --language lays that language's NFOs over build/media,
 renames the libraries, sets their metadata language, refreshes every item in place and waits until the server shows the
 new titles and synopses (item ids never change). The default, en, is the state a finished run leaves.
 """
@@ -27,7 +27,7 @@ ap.add_argument("--cacert", default=str(BUILD / "caddy-root.crt"))
 ap.add_argument("--language", choices=["en", "es"], default="en")
 args = ap.parse_args()
 LANG = args.language
-apply_language(LANG)   # NFOs + lettered posters in build/media; the refresh below makes the server read them
+apply_language(LANG)   # the NFOs in build/media; the refresh below makes the server read them
 CTX = ssl.create_default_context(cafile=args.cacert)
 token = ""
 

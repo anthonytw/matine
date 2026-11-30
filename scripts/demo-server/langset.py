@@ -1,4 +1,4 @@
-"""Language-dependent media files (NFOs, lettered posters) live in build/lang/<en|es>/, mirroring build/media; the active
+"""Language-dependent media files (the NFOs; art is shared) live in build/lang/<en|es>/, mirroring build/media; the active
 language's copy is laid over build/media (stdlib only: used by build-media.py and provision.py)."""
 import shutil
 from pathlib import Path

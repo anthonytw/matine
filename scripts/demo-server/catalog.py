@@ -196,7 +196,7 @@ NASA = dict(
     director="NASA", studio="NASA",
     plot="Four films NASA made about its Apollo missions, from the first trip around the Moon to the hills of Hadley.",
     license="Public domain (US government work)", credit="Courtesy NASA",
-    poster_t=213, poster_fx=0.5, backdrop_t=1066, poster_ep="nasa11", backdrop_ep="nasa11", poster_label="1968 - 1971",
+    poster_t=213, poster_fx=0.5, backdrop_t=1066, poster_ep="nasa11", backdrop_ep="nasa11",
     episodes=[
         dict(slug="nasa8", n=1, title="Apollo 8: Go for TLI", original="Apollo 8: Go for TLI", year=1969, runtime_s=1313,
              thumb_t=426, url=A + "Jsc-500Apollo8-goForTli.wmv/Jsc-500Apollo8-goForTli.mp4",
