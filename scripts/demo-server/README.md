@@ -49,6 +49,16 @@ Check from the Mac: `curl --cacert build/caddy-root.crt https://localhost:8920/S
 `build/ids.json` maps each `catalog.py` slug to its Jellyfin item id (ids stay the same while the VM's `jf-config`
 volume lives; a rebuilt server has new ones).
 
+## Language
+
+Jellyfin keeps ONE metadata language per library, so the Spanish shots cannot just ask for Spanish. `catalog_es.py` holds
+our own es-ES titles (only where an established Spanish title exists), synopses, taglines, genres, library names and the
+season name; `build-media.py` writes both NFO sets and both sets of lettered posters to `build/lang/<en|es>/` (the films'
+art and videos are shared). `demo-server.sh language en|es` (that is `provision.py --language`) lays one set over
+`build/media`, renames the libraries (Movies/Shows or Películas/Series), sets their metadata language, refreshes every
+item in place and waits until the server shows the new text. Ids never change. `scripts/screenshots.sh` switches before
+each language's run and leaves the server on English, the default state (`build/language` records the last switch).
+
 ## Visible text
 
 The app shows NFO `<tagline>` as a subtitle, so no license or credit goes into a visible field (tagline, plot, title).

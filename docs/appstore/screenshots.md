@@ -3,7 +3,7 @@
 Generated, not taken by hand, from the **local demo server** (`scripts/demo-server/`: Jellyfin 12.4 in the Lima VM
 `matine-demo`, `https://localhost:8920` behind Caddy's local CA, user `demo`, empty password). Its library is only CC BY
 open movies, US public-domain films and NASA's Apollo films, with art made from the films' own frames and synopses we wrote
-(`scripts/demo-server/CREDITS.md`; the website credits them at /credits). Nothing is uploaded. Build and start it first: `scripts/demo-server/demo-server.sh all` (`check` only tests that it answers).
+(`scripts/demo-server/CREDITS.md`; the website credits them at /credits). Nothing is uploaded. Build and start it first: `scripts/demo-server/demo-server.sh all` (`check` only tests that it answers). `screenshots.sh` switches the server between English and Spanish metadata itself (`scripts/demo-server/README.md`, "Language").
 
 ```bash
 scripts/screenshots.sh tv        # Apple TV 4K simulator          -> build/screenshots/<lang>/tv/*.png
