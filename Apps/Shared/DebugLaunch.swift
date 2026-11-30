@@ -2,7 +2,7 @@
 import Foundation
 import MatineKit
 
-/// Simulator-only shortcuts for scripts/app.sh: sign in from environment
+/// Simulator-only shortcuts for scripts/app.sh and scripts/mobile.sh (one copy, in both apps): sign in from environment
 /// variables (`SIMCTL_CHILD_MATINE_DEV_*`, only needed the first time) and jump
 /// to a screen and language from launch arguments (`-MatineDevScreen`,
 /// `-MatineDevLanguage`). Arguments, because simctl was seen handing a launch
@@ -65,7 +65,7 @@ extension AppModel {
         case "add": screen = .addProfile(nil)
         case "pin": screen = .pin(account)
         default:
-            // "home", or a place inside it: item:ID, library:ID, search, play:ID.
+            // "home", or a place inside it: item:ID, library:ID, search, profile, play:ID.
             if target != "home" { debugRoute = target }
             screen = .home(account)
         }

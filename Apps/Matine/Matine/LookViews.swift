@@ -10,37 +10,6 @@ extension AvatarView {
     }
 }
 
-/// A server image that arrives without a pop: its BlurHash (a blurred
-/// preview the server sends with the item) shows at once, and the real image
-/// fades in over it. With no hash, a soft fill in the art's place.
-struct RemoteImage<Fallback: View>: View {
-    let url: URL?
-    let blurHash: String?
-    @ViewBuilder var fallback: () -> Fallback
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        AsyncImage(url: url, transaction: Transaction(animation: reduceMotion ? nil : .easeOut(duration: 0.25))) { phase in
-            ZStack {
-                preview
-                if let image = phase.image {
-                    image.resizable().aspectRatio(contentMode: .fill).transition(.opacity)
-                } else if case .failure = phase {
-                    fallback()
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var preview: some View {
-        if let blurHash, let image = BlurImage.image(blurHash) {
-            image.resizable().aspectRatio(contentMode: .fill)
-        } else {
-            Rectangle().fill(.quaternary)
-        }
-    }
-}
-
 /// For round things (avatars, color dots): no platter; the focused one grows,
 /// lifts on a shadow and gets a white ring. (The system's styles draw a
 /// rounded square behind anything that isn't a plain image.)

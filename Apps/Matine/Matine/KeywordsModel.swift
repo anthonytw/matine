@@ -19,7 +19,6 @@ final class KeywordsModel {
     init(settings: any KeyValueStore = UserDefaults.standard) {
         self.settings = settings
         let base = (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory).appending(path: "Keywords")
-        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         let files = KeywordFiles.prepare(in: base)
         // Built now: it registers with the shared engine before the household does (see PrivateCloudEngine).
         let cloud = CloudKitKeywordCloud(stateURL: files.state, writer: false)
@@ -37,9 +36,11 @@ final class KeywordsModel {
 
     /// Fetches what changed in iCloud.
     func refresh(account: Account, items: [Item], profiles: Profiles) async {
-        guard !running, let serverId = await KeywordFiles.serverId(for: account.server, profiles: profiles, settings: settings) else { return }
+        // Claimed before the first await: two callers must not both pass the check.
+        guard !running else { return }
         running = true
         defer { running = false }
+        guard let serverId = await KeywordFiles.serverId(for: account.server, profiles: profiles, settings: settings) else { return }
         let report = await sync.sync(items: items, serverId: serverId)
         // A reset or a sign-out changes what search shows even when nothing arrived.
         if report.changed { version += 1 }

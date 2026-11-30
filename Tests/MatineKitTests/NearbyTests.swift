@@ -77,6 +77,42 @@ private func join(_ code: String, _ kind: NearbyJoin.Kind = .iPhone) -> NearbyJo
         #expect(roster.live.map(\.code) == ["999999"])
     }
 
+    @Test func repeatsAreDeduplicatedAndNewcomersKeepACodeOrder() {
+        var roster = NearbyRoster(maxArrivals: 100, maxShown: 10)
+        let changed = roster.update(seen: [join("333333"), join("111111"), join("333333", .iPad), join("222222")], now: t0)
+        #expect(changed)
+        #expect(roster.live.map(\.code) == ["111111", "222222", "333333"])
+        // The same announcements in another order change nothing, and an earlier one keeps its place.
+        let again = roster.update(seen: [join("222222"), join("333333"), join("111111")], now: t0.addingTimeInterval(1))
+        #expect(!again)
+        roster.update(seen: [join("000001"), join("111111"), join("222222"), join("333333")], now: t0.addingTimeInterval(2))
+        #expect(roster.live.map(\.code) == ["111111", "222222", "333333", "000001"])
+    }
+
+    @Test func anAnnouncementExpiresEvenWhileItStaysOnTheAir() {
+        var roster = NearbyRoster(maxAge: 100)
+        roster.update(seen: [join("111111")], now: t0)
+        let later = t0.addingTimeInterval(101)
+        #expect(roster.offer(now: later) == nil)
+        roster.update(seen: [join("111111")], now: later)
+        #expect(roster.live.isEmpty)
+        roster.update(seen: [join("111111")], now: later.addingTimeInterval(500))
+        #expect(roster.live.isEmpty)
+    }
+
+    @Test func churnOfTheSameCodeIsRateLimitedAndNotAChange() {
+        var roster = NearbyRoster(maxArrivals: 2, window: 60, maxShown: 10)
+        var now = t0
+        var changes = 0
+        for _ in 0..<20 {
+            if roster.update(seen: [join("111111")], now: now) { changes += 1 }
+            if roster.update(seen: [], now: now.addingTimeInterval(0.5)) { changes += 1 }
+            now.addTimeInterval(1)
+        }
+        // Appear/vanish pairs beyond the arrival limit change nothing.
+        #expect(changes == 4)
+    }
+
     @Test func fewAreLiveAtOnce() {
         var roster = NearbyRoster(maxArrivals: 100, window: 60, maxShown: 2)
         roster.update(seen: ["111111", "222222", "333333"].map { join($0) }, now: t0)
@@ -131,7 +167,10 @@ private func join(_ code: String, _ kind: NearbyJoin.Kind = .iPhone) -> NearbyJo
         #expect(roster.offer(now: t0.addingTimeInterval(120 + 29 * 60)) == nil)
         let after = t0.addingTimeInterval(120 + 31 * 60)
         #expect(!roster.isPaused(now: after))
-        #expect(roster.offer(now: after)?.joins.map(\.code) == ["444444"])
+        // What was announced before the pause is stale by now (it is not offered late); a new one is.
+        #expect(roster.offer(now: after) == nil)
+        roster.update(seen: [join("444444"), join("555555")], now: after)
+        #expect(roster.offer(now: after)?.joins.map(\.code) == ["555555"])
     }
 
     @Test func slowDeclinesAndApprovalsDoNotPause() {
