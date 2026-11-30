@@ -7,9 +7,9 @@
 #   --yes           upload without asking
 #   --platform P    tvos, ios or all (default all): each archived from the same checkout, same build number
 #
-# The build number is MATINE_BUILD_BASE (default 100) plus the commit count of REF, so every new
-# commit on main uploads higher. The public history starts from one commit, and builds up to 43 were
-# uploaded before that, so the base keeps new numbers above them.
+# The build number is MATINE_BUILD_BASE (default 200) plus the commit count of REF, so every new
+# commit on main uploads higher. The public history starts from one commit, and builds up to 153
+# (1.0.0) were uploaded before that, so the base keeps new numbers above them.
 # The marketing version is MARKETING_VERSION in the project.
 #
 # Signing: the Release configuration signs manually with the App Store profile "Matine tvOS App
@@ -51,7 +51,7 @@ cert="Apple Distribution"
 case "$platform" in tvos|ios|all) ;; *) die "--platform must be tvos, ios or all" ;; esac
 git -C "$repo" fetch -q origin
 sha=$(git -C "$repo" rev-parse --verify "$ref^{commit}") || die "no commit $ref"
-build=$(( ${MATINE_BUILD_BASE:-100} + $(git -C "$repo" rev-list --count "$sha") ))
+build=$(( ${MATINE_BUILD_BASE:-200} + $(git -C "$repo" rev-list --count "$sha") ))
 out=${MATINE_TF_OUT:-${TMPDIR:-/tmp}/matine-testflight}
 case "$out" in ""|/|"$HOME"|"$HOME"/) die "refusing to clear $out" ;; esac
 rm -rf "$out"; mkdir -p "$out"
