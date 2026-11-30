@@ -283,8 +283,8 @@ chores. They read the team id and API key from an env file outside the repositor
 `ASC_KEY_ID`, `ASC_ISSUER_ID`, optionally `ASC_KEYCHAIN`, `ASC_KEYCHAIN_PASSWORD_FILE` (read on
 stdin, never passed on a command line) and `ASC_BETA_GROUP` (default "Internal"); nothing of it is
 in the tree, and you do not need them to build or run the apps. The TestFlight build number is
-`MATINE_BUILD_BASE` (default 100) plus the commit count, so it stays above builds uploaded before
-the public history began.
+`MATINE_BUILD_BASE` (default 200) plus the commit count, so it stays above builds uploaded before
+the public history began (1.0.0 shipped as build 153).
 
 ## Downloads (offline mirror, iPhone and iPad)
 
