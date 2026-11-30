@@ -21,6 +21,9 @@ goes away, update the notes before submitting.
 1. **Pricing and Availability:** Free, all countries and regions.
 2. **App Privacy:** "Data Not Collected". Nothing reaches the developer or a third party: the app
    talks only to the user's own Jellyfin server and the user's own iCloud private database.
+   The **Apple TV Privacy Policy** text (tvOS cannot open the policy URL) is kept in
+   `tv-privacy-policy/<locale>.txt`, a short version of the website's policy, and `asc.py listing`
+   writes it for every locale: App Store Connect refuses review while any locale lacks it.
 3. **Age Rating:** answer the questionnaire for the app itself (it ships no content): no violence,
    no mature themes, no unrestricted web access, no user-to-user messaging; parental controls: yes
    (kid profiles, grown-up PINs).

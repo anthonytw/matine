@@ -10,7 +10,7 @@
     uv run scripts/asc.py profile         make/refresh the tvOS and iOS App Store provisioning profiles and install them
     uv run scripts/asc.py add-ios         add the iOS platform (an iOS appStoreVersion) to the app record
     uv run scripts/asc.py listing [--apply]   compare (or write) the store listing with docs/appstore/listing.json:
-                                          name, subtitle, description, keywords, URLs, categories, version, copyright, review notes
+                                          name, subtitle, description, keywords, URLs, the Apple TV privacy text (tv-privacy-policy/), categories, version, copyright, review notes
     uv run scripts/asc.py screenshots [DIR] [--apply]   list (or replace) the store screenshots from DIR
                                           (default build/screenshots: <lang>/{tv,iphone,ipad}/NN-name.png, from
                                           scripts/screenshots.sh), per platform, language and display size
@@ -201,6 +201,7 @@ def group(asc):
     print(f"group {GROUP}: {added} team member(s) added")
 
 LISTING = Path(__file__).resolve().parent.parent / "docs/appstore/listing.json"
+TV_PRIVACY = LISTING.parent / "tv-privacy-policy"  # <locale>.txt: the Apple TV privacy policy text
 PLATFORMS = ("TV_OS", "IOS")
 
 def listing(asc):
@@ -232,7 +233,9 @@ def listing(asc):
     for locale, text in want["locales"].items():
         cur = have_info.get(locale)
         sync(f"app info {locale}", "/v1/appInfoLocalizations", "appInfoLocalizations", cur and cur["id"],
-             cur and cur["attributes"], {"name": text["name"], "subtitle": text["subtitle"], "privacyPolicyUrl": want["privacyPolicyUrl"]}
+             cur and cur["attributes"], {"name": text["name"], "subtitle": text["subtitle"], "privacyPolicyUrl": want["privacyPolicyUrl"],
+                                         # Apple TV cannot open the policy's URL, so tvOS needs the text, in every locale.
+                                         "privacyPolicyText": (TV_PRIVACY / f"{locale}.txt").read_text().strip()}
              | ({} if cur else {"locale": locale}),
              {"appInfo": {"data": {"type": "appInfos", "id": info["id"]}}})
 

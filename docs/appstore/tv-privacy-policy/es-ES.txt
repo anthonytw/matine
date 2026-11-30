@@ -1,0 +1,33 @@
+Política de privacidad de Matiné
+Última actualización: 25 de noviembre de 2026
+
+En pocas palabras: el desarrollador no recoge nada, porque la app no tiene adónde enviarlo.
+
+QUÉ RECOGE EL DESARROLLADOR
+Nada. Ni analíticas, ni estadísticas de uso, ni seguimiento, ni anuncios, ni identificador publicitario. No hay cuenta con el desarrollador ni servidor del desarrollador. La app no contiene código de terceros.
+
+CON QUIÉN SE COMUNICA LA APP
+1. El servidor Jellyfin que añades, y ningún otro. Con una dirección https:// la conexión va cifrada; con una dirección http:// no, y la app te avisa al iniciar sesión. Tu contraseña se envía una sola vez, para iniciar sesión; después se envía un token de sesión en una cabecera de la petición, nunca en una dirección web. Las imágenes se cargan sin ningún token. El servidor recibe el nombre y la versión de la app, el tipo de dispositivo, un identificador aleatorio para cada perfil y el idioma del perfil. Mientras un perfil está abierto, el Apple TV mantiene una conexión activa con tu servidor para que el móvil pueda enviar Reproducir, Pausa o Detener (Reproducir en la tele). El historial, los puntos de reanudación y los títulos fijados se guardan en tu servidor, como con cualquier app de Jellyfin. Lo que haga con ellos quien administra el servidor depende de esa persona.
+
+2. Tu propio iCloud (opcional). Si has iniciado sesión, la app usa tu base de datos privada de CloudKit, con tu propio ID de Apple, para mantener igual en tus dispositivos el hogar (los perfiles: dirección del servidor, id y nombre de usuario, nombre visible, adulto o niño, avatar, idioma y PIN, todo guardado como valores cifrados) y las palabras clave de búsqueda. Las solicitudes para aprobar un dispositivo nuevo pasan brevemente por ella y se borran en pocos minutos. Estos registros nunca contienen tokens de sesión, contraseñas, identificadores de dispositivo ni nada sobre lo que alguien ha visto o buscado. El desarrollador no tiene acceso a tu base de datos privada.
+
+3. Tu red local. Para aprobar un inicio de sesión desde un dispositivo cercano, las apps se buscan en tu red (Bonjour). Nada de eso sale de tu red.
+
+QUÉ SE GUARDA EN EL APPLE TV
+Lista de perfiles (nombre, avatar, idioma, adulto o niño): en los ajustes de la app.
+Tokens de sesión, PIN y búsquedas recientes: en el llavero, solo en este dispositivo.
+Contraseñas: en ningún sitio.
+Respuestas del servidor: no se escriben en disco, salvo Top Shelf.
+Top Shelf: títulos, direcciones de imágenes y enlaces de Seguir viendo y Fijados, en el llavero de este Apple TV. Nunca se escribe para un perfil con PIN, ni para un adulto sin PIN en una casa con niños.
+Al eliminar un perfil se borran del dispositivo sus tokens, su PIN y sus búsquedas recientes.
+
+INFORMES DE FALLOS
+La app no recoge ninguno. Si en Ajustes has elegido compartir analíticas con los desarrolladores, Apple puede hacer llegar informes de fallos al desarrollador.
+
+NIÑOS
+Matiné no recoge información de nadie, tampoco de niños. Un perfil infantil es una vista restringida de una biblioteca que ya gestionan sus adultos.
+
+CAMBIOS Y CONTACTO
+Si la app cambia alguna vez lo que hace con la información, esta política cambia antes. Política completa (en inglés): matine.anthonywertz.com/privacy
+
+Preguntas: github.com/anthonytw/matine/issues

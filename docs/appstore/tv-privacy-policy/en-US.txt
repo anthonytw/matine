@@ -1,0 +1,33 @@
+Matiné Privacy Policy
+Last updated November 25, 2026
+
+The short version: the developer collects nothing, because the app has nowhere to send it.
+
+WHAT THE DEVELOPER COLLECTS
+Nothing. No analytics, no usage statistics, no tracking, no ads and no advertising identifier. No account with the developer and no developer server. The app contains no third-party code.
+
+WHO THE APP TALKS TO
+1. The Jellyfin server you add, and no other server. With an https:// address the connection is encrypted; with a plain http:// address it is not, and the app warns you at sign-in. Your password is sent once, to sign in; after that a sign-in token is sent as a request header, never in a web address. Pictures load without any token. The server is told the app's name and version, the device type, a random identifier for each profile, and the profile's language. While a profile is open, the Apple TV keeps a live connection to your server so your phone can send Play, Pause or Stop (Play on TV). Watch history, resume points and pinned titles live on your server, as with any Jellyfin app. What your server's owner does with them is up to them.
+
+2. Your own iCloud (optional). If you are signed in, the app uses your private CloudKit database, under your own Apple ID, to keep your household (profiles: server address, user id and name, display name, adult or kid, avatar, language and PIN, all stored as encrypted values) and search keywords the same on your devices. Requests to approve a new device pass through it briefly and are deleted within minutes. These records never contain sign-in tokens, passwords, device identifiers, or anything about what anyone watched or searched for. The developer has no access to your private database.
+
+3. Your local network. To approve a sign-in from a nearby device, the apps find each other on your network (Bonjour). Nothing about it leaves your network.
+
+WHAT IS STORED ON THE APPLE TV
+Profile list (name, avatar, language, adult or kid): in the app's settings.
+Sign-in tokens, PINs and recent searches: in the Keychain, on this device only.
+Passwords: nowhere.
+Server responses: not written to disk, except Top Shelf.
+Top Shelf: titles, picture addresses and links for Continue watching and Pinned, kept in the Keychain on this Apple TV. Never written for a profile with a PIN, or for an adult without a PIN in a house with kids.
+Removing a profile deletes its tokens, PIN and recent searches from the device.
+
+CRASH REPORTS
+The app collects none. If you chose to share analytics with app developers in Settings, Apple may pass crash reports to the developer.
+
+CHILDREN
+Matiné collects no information from anyone, including children. A kid profile is a restricted view of a library its grown-ups already run.
+
+CHANGES AND CONTACT
+If the app ever changes what it does with information, this policy changes first. Full policy: matine.anthonywertz.com/privacy
+
+Questions: github.com/anthonytw/matine/issues
