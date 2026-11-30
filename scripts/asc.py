@@ -9,8 +9,10 @@
     uv run scripts/asc.py builds          recent builds and their processing state
     uv run scripts/asc.py profile         make/refresh the tvOS and iOS App Store provisioning profiles and install them
     uv run scripts/asc.py add-ios         add the iOS platform (an iOS appStoreVersion) to the app record
+    uv run scripts/asc.py new-version     start the next version on both platforms (listing.json's versionString,
+                                          which must match MARKETING_VERSION); Apple copies the last version's text
     uv run scripts/asc.py listing [--apply]   compare (or write) the store listing with docs/appstore/listing.json:
-                                          name, subtitle, description, keywords, URLs, the Apple TV privacy text (tv-privacy-policy/), categories, version, copyright, review notes
+                                          name, subtitle, description, keywords, What's New, URLs, the Apple TV privacy text (tv-privacy-policy/), categories, version, copyright, review notes
     uv run scripts/asc.py screenshots [DIR] [--apply]   list (or replace) the store screenshots from DIR
                                           (default build/screenshots: <lang>/{tv,iphone,ipad}/NN-name.png, from
                                           scripts/screenshots.sh), per platform, language and display size
@@ -227,8 +229,9 @@ def listing(asc):
         else:
             asc.patch(f"{path}/{rid}", {"data": {"type": rtype, "id": rid, "attributes": diff}})
 
-    info = next(i for i in asc.get(f"/v1/apps/{a['id']}/appInfos")["data"]
-                if i["attributes"]["state"] != "READY_FOR_DISTRIBUTION")
+    info = next((i for i in asc.get(f"/v1/apps/{a['id']}/appInfos")["data"]
+                 if i["attributes"]["state"] != "READY_FOR_DISTRIBUTION"), None)
+    if info is None: sys.exit("nothing editable: every version is live or in review; `asc.py new-version` starts the next one")
     have_info = {l["attributes"]["locale"]: l for l in asc.get(f"/v1/appInfos/{info['id']}/appInfoLocalizations")["data"]}
     for locale, text in want["locales"].items():
         cur = have_info.get(locale)
@@ -260,7 +263,8 @@ def listing(asc):
         have_loc = {l["attributes"]["locale"]: l for l in asc.get(f"/v1/appStoreVersions/{v['id']}/appStoreVersionLocalizations")["data"]}
         for locale, text in want["locales"].items():
             cur = have_loc.get(locale)
-            desired = {k: text[k] for k in ("description", "keywords", "promotionalText")} | {
+            # What's New: Apple refuses it on an app's first version, so it is only sent when listing.json has it.
+            desired = {k: text[k] for k in ("description", "keywords", "promotionalText", "whatsNew") if k in text} | {
                 "supportUrl": want["supportUrl"], "marketingUrl": want["marketingUrl"]}
             sync(f"{p} {locale}", "/v1/appStoreVersionLocalizations", "appStoreVersionLocalizations", cur and cur["id"],
                  cur and cur["attributes"], desired | ({} if cur else {"locale": locale}),
@@ -276,6 +280,34 @@ def listing(asc):
              cur and cur["attributes"], want["review"],
              {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": v["id"]}}})
     print(f"{changes} difference(s)" + ("" if apply or not changes else "; run with --apply to write them"))
+
+def new_version(asc):
+    """Start the next version on tvOS and iOS: an unsubmitted appStoreVersion per platform with
+    listing.json's versionString. Idempotent: a platform that already has an editable version is left alone.
+    Apple copies the previous version's description, keywords and screenshots into the new one."""
+    a = asc.app()
+    if not a: sys.exit("no app record yet")
+    version = json.loads(LISTING.read_text())["versionString"]
+    if version != project_version():
+        sys.exit(f"listing.json says {version} but MARKETING_VERSION is {project_version()}; make them match first")
+    editable = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED")
+    versions = asc.versions(a["id"])
+    for platform in PLATFORMS:
+        mine = [v["attributes"] for v in versions if v["attributes"]["platform"] == platform]
+        open_ = [at for at in mine if at["appStoreState"] in editable]
+        if open_:
+            print(f"= {platform}: version {open_[0]['versionString']} already open ({open_[0]['appStoreState']})")
+            continue
+        if any(at["versionString"] == version for at in mine):
+            sys.exit(f"{platform} already has a {version} that can't be edited; bump the version")
+        r = asc.s.post(API + "/v1/appStoreVersions", json={"data": {"type": "appStoreVersions",
+            "attributes": {"platform": platform, "versionString": version, "releaseType": "MANUAL"},
+            "relationships": {"app": {"data": {"type": "apps", "id": a["id"]}}}}}, timeout=30)
+        if r.status_code >= 400:
+            errs = r.json().get("errors", [{}]) if r.content else [{}]
+            sys.exit(f"Apple refused {platform} {version}: HTTP {r.status_code}: "
+                     + "; ".join(f"{e.get('code', '')}: {e.get('detail', e.get('title', ''))}" for e in errs)[:500])
+        print(f"+ {platform}: version {version} (manual release)")
 
 # Screenshot sets: which display type each folder fills; the first type Apple accepts wins. The 6.9" iPhone
 # shots (1320 x 2868) go in APP_IPHONE_67: the API refused APP_IPHONE_69 (409, 2026-11-25).
@@ -364,4 +396,4 @@ def screenshots(asc):
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     asc = ASC()
-    {"status": status, "bundle-id": bundle_id, "group": group, "builds": builds, "profile": profile, "add-ios": add_ios, "listing": listing, "screenshots": screenshots}.get(cmd, lambda _: sys.exit(__doc__))(asc)
+    {"status": status, "bundle-id": bundle_id, "group": group, "builds": builds, "profile": profile, "add-ios": add_ios, "new-version": new_version, "listing": listing, "screenshots": screenshots}.get(cmd, lambda _: sys.exit(__doc__))(asc)
